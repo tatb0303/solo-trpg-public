@@ -1,0 +1,75 @@
+{
+  "schema_version": "rpg_case_v15",
+  "case_id": "sample_museum_case",
+  "title": "Sample Museum Case",
+  "source": "imported_package",
+  "status": "draft",
+  "public_intro": "Players enter an abandoned museum hall. A blank canvas stands ahead, with a wooden cabinet nearby and an old display case along the wall.",
+  "dm_hidden": [
+    {
+      "text": "The blank canvas is an anomalous medium.",
+      "created_by": "sample"
+    },
+    {
+      "text": "The display case contains a bronze dagger that can damage the medium.",
+      "created_by": "sample"
+    }
+  ],
+  "locations": [
+    {
+      "location_id": "museum_hall",
+      "name": "Museum Hall",
+      "public_description": "A quiet hall with a blank canvas, a wooden cabinet, and an old display case.",
+      "hidden_note": "The cabinet blocks light well enough to hide one person.",
+      "visibility": "public"
+    }
+  ],
+  "npcs": [],
+  "events": [
+    {
+      "event_id": "sample_museum_case_event_01",
+      "name": "Canvas Green Glow",
+      "description": "The canvas emits a faint green glow after a successful observation check.",
+      "visibility": "public",
+      "trigger_conditions": [
+        {
+          "field": "action",
+          "op": "contains",
+          "value": "canvas"
+        },
+        {
+          "field": "check_result",
+          "op": "equals",
+          "value": "success"
+        }
+      ]
+    },
+    {
+      "event_id": "sample_museum_case_event_02",
+      "name": "Medium Weakness",
+      "description": "DM-only note for the anomalous medium weakness.",
+      "visibility": "dm_hidden",
+      "trigger_conditions": []
+    }
+  ],
+  "initial_clues": [
+    {
+      "clue_id": "clue_canvas_edges",
+      "text": "Green traces can be found around the canvas edge after observation succeeds.",
+      "visibility": "player"
+    },
+    {
+      "clue_id": "clue_cabinet_cover",
+      "text": "The wooden cabinet can hold one person and blocks light well.",
+      "visibility": "public"
+    },
+    {
+      "clue_id": "clue_dagger",
+      "text": "The bronze dagger can damage the anomalous medium.",
+      "visibility": "dm_hidden"
+    }
+  ],
+  "linked_world_entries": [],
+  "created_by": "sample",
+  "updated_at": ""
+}

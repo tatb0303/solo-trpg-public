@@ -1,0 +1,33 @@
+[Unit]
+Description=Solo TRPG public web service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=solo-trpg
+Group=solo-trpg
+WorkingDirectory=/srv/solo-trpg
+EnvironmentFile=/etc/solo-trpg/solo-trpg.env
+ExecStart=/srv/solo-trpg/.venv/bin/python -B /srv/solo-trpg/launcher.py serve --host 127.0.0.1 --port 8765 --production
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+UMask=0077
+
+NoNewPrivileges=true
+PrivateDevices=true
+PrivateTmp=true
+ProtectControlGroups=true
+ProtectHome=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictRealtime=true
+LockPersonality=true
+ReadWritePaths=/srv/solo-trpg/TRPG_System /var/lib/solo-trpg-secrets
+
+[Install]
+WantedBy=multi-user.target

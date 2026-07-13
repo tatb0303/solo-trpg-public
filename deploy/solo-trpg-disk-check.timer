@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Solo TRPG disk capacity check daily
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=1d
+Persistent=true
+
+[Install]
+WantedBy=timers.target

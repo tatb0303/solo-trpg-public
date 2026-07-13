@@ -1,0 +1,142 @@
+[
+  {
+    "name": "临危冷静",
+    "type": "Buff",
+    "effect": "意志相关判定+10",
+    "description": "面对突发情况保持清晰思考",
+    "default_duration_type": "DM决定"
+  },
+  {
+    "name": "灵光一现",
+    "type": "Buff",
+    "effect": "灵感判定获得一次重骰机会，每事件一次",
+    "description": "短时间内捕捉到关键想法或线索",
+    "default_duration_type": "每事件一次"
+  },
+  {
+    "name": "观察敏锐",
+    "type": "Buff",
+    "effect": "观察判定+10",
+    "description": "更容易注意到环境中的细节",
+    "default_duration_type": "DM决定"
+  },
+  {
+    "name": "准备充分",
+    "type": "Buff",
+    "effect": "下一次行动获得环境修正+10",
+    "description": "行动前已经准备了合适工具、路线或备用方案",
+    "default_duration_type": "下一次行动"
+  },
+  {
+    "name": "意志坚定",
+    "type": "Buff",
+    "effect": "抵抗恐惧、诱导、精神影响时+15",
+    "description": "精神状态稳定，不容易被外界动摇",
+    "default_duration_type": "DM决定"
+  },
+  {
+    "name": "幸运眷顾",
+    "type": "Buff",
+    "effect": "一次失败判定降低失败等级",
+    "description": "局势在关键处出现轻微转机",
+    "default_duration_type": "一次判定"
+  },
+  {
+    "name": "团队信任",
+    "type": "Buff",
+    "effect": "与熟悉NPC合作时社交判定+10",
+    "description": "已有互信基础使协作和沟通更顺利",
+    "default_duration_type": "DM决定"
+  },
+  {
+    "name": "目标明确",
+    "type": "Buff",
+    "effect": "调查相关行动+10",
+    "description": "当前目标清晰，调查方向不易偏离",
+    "default_duration_type": "DM决定"
+  },
+  {
+    "name": "突破思维",
+    "type": "Buff",
+    "effect": "异常逻辑相关灵感判定+15",
+    "description": "能暂时跳出常规思路理解异常线索",
+    "default_duration_type": "DM决定"
+  },
+  {
+    "name": "保护欲",
+    "type": "Buff",
+    "effect": "保护他人行动时意志+15",
+    "description": "强烈的保护动机支撑角色做出行动",
+    "default_duration_type": "DM决定"
+  },
+  {
+    "name": "疲惫",
+    "type": "Debuff",
+    "effect": "体质、敏捷判定-10",
+    "description": "身体和反应能力因消耗而下降",
+    "default_duration_type": "DM决定"
+  },
+  {
+    "name": "焦虑",
+    "type": "Debuff",
+    "effect": "意志判定-10",
+    "description": "持续紧张使精神判断受到影响",
+    "default_duration_type": "DM决定"
+  },
+  {
+    "name": "信息过载",
+    "type": "Debuff",
+    "effect": "灵感判定-10",
+    "description": "短时间内接收过多信息，难以整理重点",
+    "default_duration_type": "DM决定"
+  },
+  {
+    "name": "疑神疑鬼",
+    "type": "Debuff",
+    "effect": "社交判定-10",
+    "description": "过度怀疑他人动机，影响正常交流",
+    "default_duration_type": "DM决定"
+  },
+  {
+    "name": "受伤",
+    "type": "Debuff",
+    "effect": "力量、敏捷判定-10",
+    "description": "伤势限制了发力和行动速度",
+    "default_duration_type": "DM决定"
+  },
+  {
+    "name": "恐惧残留",
+    "type": "Debuff",
+    "effect": "面对类似异常时意志-15",
+    "description": "先前恐惧经验在相似场景中再次浮现",
+    "default_duration_type": "DM决定"
+  },
+  {
+    "name": "判断动摇",
+    "type": "Debuff",
+    "effect": "关键选择第一次意志判定-15",
+    "description": "面对重要选择时信念短暂不稳",
+    "default_duration_type": "关键选择第一次判定"
+  },
+  {
+    "name": "孤立",
+    "type": "Debuff",
+    "effect": "无盟友协助时社交-15",
+    "description": "缺少支持使角色在互动中更被动",
+    "default_duration_type": "DM决定"
+  },
+  {
+    "name": "注意力分散",
+    "type": "Debuff",
+    "effect": "观察判定-10",
+    "description": "精神无法集中，容易漏掉环境细节",
+    "default_duration_type": "DM决定"
+  },
+  {
+    "name": "异常侵蚀",
+    "type": "Debuff",
+    "effect": "接触相关异常时精神相关判定-10",
+    "description": "异常影响仍在干扰角色的精神稳定",
+    "default_duration_type": "DM决定"
+  }
+]

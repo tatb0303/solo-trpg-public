@@ -1,0 +1,6 @@
+[Unit]
+Description=Check Solo TRPG disk capacity
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/solo-trpg/check-disk.sh /srv/solo-trpg

@@ -1,0 +1,16 @@
+{
+  "schema_version": "rpg_ai_provider_config_v20",
+  "default_provider": "mock",
+  "providers": {
+    "openai_main": {
+      "provider_type": "openai_compatible",
+      "transport_type": "openai_responses",
+      "base_url": "https://api.openai.com/v1",
+      "model": "gpt-5-mini",
+      "api_key_env": "TRPG_OPENAI_API_KEY",
+      "allow_real_api": false,
+      "timeout_seconds": 30,
+      "max_output_tokens": 1200
+    }
+  }
+}

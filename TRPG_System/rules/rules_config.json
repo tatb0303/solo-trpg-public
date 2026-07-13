@@ -1,0 +1,116 @@
+{
+  "schema_version": "rpg_rules_v4",
+  "source_documents": [
+    "跑团DM通用主持规则",
+    "玩家通用规则"
+  ],
+  "visibility_levels": [
+    "public",
+    "player",
+    "dm_hidden"
+  ],
+  "attributes": [
+    {
+      "code": "STR",
+      "name": "力量",
+      "visibility": "public"
+    },
+    {
+      "code": "DEX",
+      "name": "敏捷",
+      "visibility": "public"
+    },
+    {
+      "code": "OBS",
+      "name": "观察",
+      "visibility": "public"
+    },
+    {
+      "code": "IDEA",
+      "name": "灵感",
+      "visibility": "public"
+    },
+    {
+      "code": "WILL",
+      "name": "意志",
+      "visibility": "public"
+    },
+    {
+      "code": "SOC",
+      "name": "社交",
+      "visibility": "public"
+    },
+    {
+      "code": "TALENT",
+      "name": "天赋",
+      "visibility": "public"
+    }
+  ],
+  "d100_check": {
+    "base_threshold": 20,
+    "attribute_multiplier": 10,
+    "usual_max_threshold": 95,
+    "critical_success_min": 1,
+    "critical_success_max": 5,
+    "critical_failure_min": 96,
+    "critical_failure_max": 100,
+    "visibility": "player"
+  },
+  "san": {
+    "min": 0,
+    "max": 100,
+    "bands": [
+      {
+        "min": 80,
+        "max": 100,
+        "name": "精神稳定",
+        "visibility": "player"
+      },
+      {
+        "min": 50,
+        "max": 79,
+        "name": "正常状态",
+        "visibility": "player"
+      },
+      {
+        "min": 30,
+        "max": 49,
+        "name": "精神受压",
+        "visibility": "player"
+      },
+      {
+        "min": 10,
+        "max": 29,
+        "name": "危险状态",
+        "visibility": "player"
+      },
+      {
+        "min": 0,
+        "max": 9,
+        "name": "严重精神风险",
+        "visibility": "player"
+      }
+    ]
+  },
+  "luck": {
+    "range_min": 0,
+    "range_max": 100,
+    "hidden": true,
+    "visibility": "dm_hidden",
+    "interface": "dm_sets_or_random_module_supplies_value"
+  },
+  "scope_limits": {
+    "does": [
+      "读取规则",
+      "计算规则",
+      "返回结果"
+    ],
+    "does_not": [
+      "生成剧情",
+      "判断剧情合理性",
+      "修改世界状态",
+      "替代DM判断",
+      "提供随机结果"
+    ]
+  }
+}

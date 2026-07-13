@@ -1,0 +1,21 @@
+{
+	admin 127.0.0.1:2019
+}
+
+YOUR_SUBDOMAIN.duckdns.org {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8765
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+	log {
+		output discard
+	}
+}
+
+# Never proxy 127.0.0.1:8766. Public traffic may reach only 8765 through Caddy.

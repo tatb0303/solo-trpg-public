@@ -1,0 +1,9 @@
+.server-controls { display:flex; align-items:flex-end; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
+.server-controls small { flex-basis:100%; color:var(--muted); text-align:right; }
+.modal-card .modal-actions { justify-content:flex-end; }
+.shutdown-complete { position:fixed; inset:0; display:grid; place-items:center; padding:20px; background:var(--bg); }
+.shutdown-complete .panel { width:min(560px, 100%); }
+@media (max-width:640px) {
+  .server-controls { width:100%; justify-content:flex-start; }
+  .server-controls small { text-align:left; }
+}
