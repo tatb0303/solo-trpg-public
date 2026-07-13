@@ -23,9 +23,10 @@ from TRPG_System.app.ops_log import identifier_tag, log_event, redact_text, safe
 from TRPG_System.app.recovery import read_ops_state, validate_storage
 from TRPG_System.app.storage_backup import list_backups, restore_backup, verify_backup
 from TRPG_System.api.server import SERVER_SERVICE_ID, project_fingerprint
+from TRPG_System.runtime_paths import resource_path
 
 
-WEB_ROOT = Path(__file__).resolve().parent / "web"
+WEB_ROOT = resource_path("TRPG_System/api/web")
 TICKET_LIFETIME_SECONDS = 60
 ADMIN_IDLE_SECONDS = 8 * 60 * 60
 

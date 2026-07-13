@@ -26,6 +26,7 @@ SUITES = [
     "test_ai_dm.py",
     "test_archive.py",
     "test_public_release.py",
+    "test_windows_package_paths.py",
     "test_product_flow.py",
 ]
 

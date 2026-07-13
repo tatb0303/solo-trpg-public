@@ -27,6 +27,11 @@ KNOWN_TEST_PLACEHOLDERS = {
     "sk-account-A-never-persist-9f43",
     "sk-live-secret-canary-123456789",
 }
+IGNORED_ROOT_DIRS = {".git", ".venv-build", "build", "dist"}
+
+
+def ignored(path: Path) -> bool:
+    return bool(IGNORED_ROOT_DIRS.intersection(path.relative_to(ROOT).parts))
 
 
 def readable_text(path: Path) -> str:
@@ -37,7 +42,7 @@ def readable_text(path: Path) -> str:
                 for name in archive.namelist()
                 if name.endswith(".xml")
             )
-    if path.suffix.lower() in {".py", ".pyw", ".js", ".html", ".css", ".md", ".txt", ".json", ".jsonl", ".example", ".service", ".timer", ".sh"} or path.name in {"Caddyfile.example", ".gitignore", "LICENSE"}:
+    if path.suffix.lower() in {".py", ".pyw", ".ps1", ".spec", ".js", ".html", ".css", ".md", ".txt", ".json", ".jsonl", ".example", ".service", ".timer", ".sh"} or path.name in {"Caddyfile.example", ".gitignore", "LICENSE"}:
         return path.read_text(encoding="utf-8", errors="ignore")
     return ""
 
@@ -53,13 +58,13 @@ def main() -> None:
         missing = sorted(ALLOWED_DATA_FILES - actual_data)
         raise AssertionError(f"public data allowlist mismatch; unexpected={unexpected}, missing={missing}")
 
-    forbidden_names = [path for path in ROOT.rglob("*") if path.is_file() and ("pre-owner-fix" in path.name or path.name == "AUDIT_2026-07-12.md")]
+    forbidden_names = [path for path in ROOT.rglob("*") if path.is_file() and not ignored(path) and ("pre-owner-fix" in path.name or path.name == "AUDIT_2026-07-12.md")]
     if forbidden_names:
         raise AssertionError(f"private/temporary files remain: {[path.relative_to(ROOT).as_posix() for path in forbidden_names]}")
 
     findings: list[str] = []
     for path in ROOT.rglob("*"):
-        if not path.is_file() or ".git" in path.parts:
+        if not path.is_file() or ignored(path):
             continue
         text = readable_text(path)
         if not text:

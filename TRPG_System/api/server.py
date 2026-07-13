@@ -63,10 +63,11 @@ from TRPG_System.app.security import (
     UnsupportedMediaTypeError,
     OriginError,
 )
+from TRPG_System.runtime_paths import data_root, resource_path
 
 
-DEFAULT_ROOT = Path(__file__).resolve().parents[1]
-WEB_ROOT = Path(__file__).resolve().parent / "web"
+DEFAULT_ROOT = data_root()
+WEB_ROOT = resource_path("TRPG_System/api/web")
 SERVER_SERVICE_ID = "trpg-v21"
 UPLOAD_PATHS = {
     "/api/lobby/resources/import-character",

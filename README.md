@@ -6,12 +6,30 @@ Solo TRPG 是一个本机运行的多人/AI 跑团系统。当前产品统一从
 
 本仓库是清除原开发历史和私人运行数据后的公开发行版，采用 MIT 许可证。仓库只保留源码、测试、部署模板、安全默认配置、规则/状态词条、玩家功能介绍和官方示例案件 `sample_museum_case`。
 
-- 首次启动时，程序会在 `TRPG_System` 下创建本机账号、人物、NPC、房间、案件运行、Session、随机记录、日志和备份等数据。
+- Windows 免安装版下载 `SoloTRPG-Windows-x64.zip` 后，必须先完整解压，再双击 `SoloTRPG.exe`；无需安装 Python。
+- 免安装版把账号、人物、NPC、房间、案件运行、Session、随机记录、日志和备份保存在 `%LOCALAPPDATA%\SoloTRPG\TRPG_System`，更新或替换程序文件夹不会覆盖存档。源码运行仍使用项目内的 `TRPG_System`。
 - 这些运行数据可能包含用户名、密码哈希、私人消息、角色资料、隐藏案件信息和 AI 连接元数据，已由 `.gitignore` 排除，不要使用 `git add -f` 强制提交。
 - API Key 不应写入源码、JSON、日志或 Git。Windows 使用 Credential Manager；Linux/VPS 按 `deploy/README.md` 配置项目外凭据仓库。
 - 从 GitHub 下载 ZIP 后可直接解压使用；使用 Git 时建议先检查 `git status`，确认没有运行数据进入暂存区。
 
-环境要求：Windows 本机模式使用 Python 3.11 或更高版本；Linux/VPS 依赖见 `requirements-linux.txt`。
+环境要求：预编译免安装包支持 Windows 10/11 x64；从源码运行需要 Python 3.11 或更高版本。Linux/VPS 依赖见 `requirements-linux.txt`。
+
+### Windows 免安装版
+
+1. 从 GitHub 仓库右侧的 **Releases** 下载 `SoloTRPG-Windows-x64.zip`，不要下载 Source code 压缩包代替它。
+2. 右键 ZIP 选择“全部解压”，不要直接在压缩包预览窗口运行 EXE。
+3. 双击解压目录中的 `SoloTRPG.exe`，程序会启动本机服务并打开浏览器。
+4. 首次运行未签名版本时，Windows SmartScreen 可能显示提示。先核对 Release 页面提供的 SHA-256；确认来源后可选择“更多信息”→“仍要运行”。
+
+备份存档时复制 `%LOCALAPPDATA%\SoloTRPG`；删除该目录会永久删除此 Windows 账号下的本机账号、人物和全部游戏记录。Windows 防火墙若询问网络权限，只需允许专用网络；桌面版服务固定绑定 `127.0.0.1`，不需要开放公网端口。
+
+维护者在 Windows x64 上构建发行包：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\packaging\windows\build_windows.ps1 -Python "C:\path\to\python.exe"
+```
+
+生成的 ZIP 和 `.sha256` 位于 `dist`，该目录不会进入 Git。发布时在 GitHub 创建 Release 并上传这两个文件，不要把 EXE、ZIP、`build` 或 `.venv-build` 强制提交到仓库。
 
 ## 启动
 
@@ -97,7 +115,7 @@ python .\launcher.py auth-reset --username your_name
 
 ## 数据与安全
 
-正式数据位于 `TRPG_System`：
+源码运行的正式数据位于项目内 `TRPG_System`；Windows 免安装版位于 `%LOCALAPPDATA%\SoloTRPG\TRPG_System`：
 
 - `characters`、`npcs`、`world`：基础资料、当前状态和追加历史。
 - `cases`、`events`、`scenarios`：案件、事件和场景数据。

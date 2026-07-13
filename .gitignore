@@ -2,8 +2,11 @@
 *.py[cod]
 .pytest_cache/
 .venv/
+.venv-build/
 venv/
 env/
+build/
+dist/
 
 .idea/
 .vscode/
