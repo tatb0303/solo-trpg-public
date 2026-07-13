@@ -89,6 +89,29 @@ def test_rate_state() -> None:
     try: state.check("bucket", 2, 60)
     except RateLimitError as exc: check(exc.retry_after == 60, "Retry-After is incorrect")
     else: raise AssertionError("sliding-window rate limit failed")
+    state.refund("bucket")
+    state.check("bucket", 2, 60)
+
+
+def test_registration_limits() -> None:
+    temp, root = temp_root("trpg_registration_limits_")
+    config = {"schema_version":"trpg_auth_config_v2","registration_enabled":True,
+              "limits":{"register_per_hour":1,"register_attempts_per_hour":3}}
+    write_json(root / "users" / "auth_config.json", config)
+    server, thread, port = server_for(root)
+    try:
+        status, _, _ = request(port, "POST", "/api/auth/register",
+            {"username":"invalid_first","display_name":"","password":PASSWORD})
+        check(status == 400, "invalid registration was not rejected")
+        status, data, _ = request(port, "POST", "/api/auth/register",
+            {"username":"valid_after_failure","display_name":"Valid","password":PASSWORD})
+        check(status == 201 and data.get("csrf_token"), "failed registration consumed the success quota")
+        status, body, headers = request(port, "POST", "/api/auth/register",
+            {"username":"second_success","display_name":"Second","password":PASSWORD})
+        check(status == 429 and body.get("error") == "rate_limited" and headers.get("retry-after"),
+              "successful registration quota was not enforced")
+    finally:
+        server.shutdown(); server.server_close(); thread.join(timeout=5); temp.cleanup()
 
 
 def test_http_boundaries() -> None:
@@ -181,7 +204,7 @@ def test_docx_limits() -> None:
 
 
 def main() -> None:
-    test_rate_state(); test_http_boundaries(); test_trusted_proxy(); test_global_ip_limit(); test_docx_limits()
+    test_rate_state(); test_registration_limits(); test_http_boundaries(); test_trusted_proxy(); test_global_ip_limit(); test_docx_limits()
     print("PASS: CSRF/proxy, brute-force, rate-limit, request-body, and DOCX archive security")
 
 

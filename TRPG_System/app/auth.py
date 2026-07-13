@@ -94,7 +94,8 @@ class AuthService:
             "public_origin": "", "trusted_proxy_ips": [],
             "limits": {"anonymous_per_minute": 120, "account_per_minute": 240,
                        "writes_per_minute": 60, "uploads_per_10_minutes": 5,
-                       "register_per_hour": 5, "legacy_claim_per_hour": 5,
+                       "register_per_hour": 20, "register_attempts_per_hour": 30,
+                       "legacy_claim_per_hour": 5,
                        "json_body_bytes": 2 * 1024 * 1024,
                        "upload_body_bytes": 14 * 1024 * 1024},
         }

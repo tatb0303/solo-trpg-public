@@ -211,6 +211,22 @@ def assert_frontend_and_launcher() -> None:
         check(marker in player_html + app_js, f"Player talent UI missing: {marker}")
     for marker in ["openAiConnections", "aiConnectionsModal", "aiConnectionKey", "testSaveAiConnection"]:
         check(marker in lobby_html + lobby_js, f"AI connection UI missing: {marker}")
+    for marker in ["openPlayerTutorial", "playerTutorialModal", "playerTutorialNext", "trpg_player_tutorial_v1",
+                   "选择“作为玩家”", "创建你的角色", "申请加入房间", "等待主持人接受", "进入游戏",
+                   "普通玩家不需要配置模型连接或 API Key"]:
+        check(marker in lobby_html + lobby_js, f"Player tutorial component missing: {marker}")
+    check("maybeOpenPlayerTutorial()" in lobby_js and 'role==="player"' in lobby_js,
+          "Player tutorial is not attached to first Player Lobby entry")
+    for marker in ["openDmTutorial", "dmTutorialModal", "dmTutorialNext", "trpg_dm_tutorial_v1",
+                   "选择“作为主持人”", "准备案件", "创建房间", "安排成员", "开始游戏",
+                   "Human DM 手动主持时，不需要配置模型连接"]:
+        check(marker in lobby_html + lobby_js, f"DM tutorial component missing: {marker}")
+    check("maybeOpenDmTutorial()" in lobby_js and 'else{renderDm(data);renderDmResume(data);maybeOpenDmTutorial()}' in lobby_js,
+          "DM tutorial is not attached to first DM Lobby entry")
+    for marker in ["conclusionReviewSection", "conclusionSummaries", "conclusionProposals",
+                   "/api/conclusion-approve-character-update", "/api/conclusion-approve-npc-update",
+                   "/api/conclusion-approve-world-update", "/api/conclusion-archive-case"]:
+        check(marker in lobby_html + lobby_js, f"AI conclusion Human DM review UI missing: {marker}")
     for marker in ["/api/auth/login", "/api/auth/register", "/api/lobby/identity", "/api/rooms/create", "/join-request", "r.description", "localStorage"]:
         check(marker in lobby_js, f"Lobby flow missing: {marker}")
     for marker in ["playerRunningSessions", "dmRunningSessions", "continuePlayerSession", "resumeDmSession"]:
@@ -306,6 +322,13 @@ def assert_lobby_flow(port: int, root: Path) -> None:
     room = request(port, "POST", "/api/rooms/create", {"user_id": user["user_id"], "participant_id": dm_id,
         "case_id": generated_themed["case_id"], "title": "Lobby Room", "description": "Room flow", "max_players": 4, "public_recruiting": True})["room"]
     request(port, "POST", f"/api/rooms/{room['room_id']}/recruit", {"user_id": user["user_id"], "participant_id": dm_id})
+    available_ai = request(port, "GET", query("/api/ai/participants/available", room_id=room["room_id"]))
+    check(available_ai.get("participants") == [], "session-derived DM identity did not authorize available AI query")
+    browser_ai = request(port, "POST", "/api/ai/participants", {
+        "mode": "create", "room_id": room["room_id"], "participant_type": "ai_dm",
+        "display_name": "Browser AI DM", "provider_profile_id": "mock", "operation_id": "browser-no-actor-fields",
+    })
+    check(browser_ai["participant"]["participant_type"] == "ai_dm", "session-derived DM identity did not create AI Participant")
     player_view = request(port, "GET", query("/api/lobby/player", user_id=user["user_id"]))
     check(any(item["room_id"] == room["room_id"] for item in player_view["rooms"]), "public Room missing")
     request(port, "POST", f"/api/rooms/{room['room_id']}/join-request", {"user_id": user["user_id"], "participant_id": player_id, "character_id": character["id"]})
@@ -323,6 +346,75 @@ def assert_lobby_flow(port: int, root: Path) -> None:
     action = request(port, "POST", "/api/actions", {"session_id": session["session_id"], "participant_id": player_id, "actor_type": "character", "actor_id": character["id"], "action_type": "inspect", "intent": "Lobby action"})
     reviewed = request(port, "POST", "/api/actions/review", {"session_id": session["session_id"], "participant_id": dm_id, "queue_id": action["queued"]["queue_id"], "decision": "approve"})
     check(reviewed["review"]["result"]["accepted"] is True, "Lobby action path failed")
+    ai_dm_id = browser_ai["participant"]["participant_id"]
+    TRPGApi(root).runtime.set_active_dm(session["session_id"], ai_dm_id)
+    legacy_control_denied = request(port, "POST", "/api/session/control", {
+        "session_id": session["session_id"], "participant_id": dm_id, "command": "status",
+    }, expect_ok=False)
+    check(legacy_control_denied.get("error"),
+          "legacy /api/session/control bypassed the AI-host boundary")
+    denied_player_control = request(port, "POST", "/api/dm/actions", {
+        "session_id": session["session_id"], "participant_id": player_id,
+        "action_type": "session_control", "command": "end",
+    }, expect_ok=False)
+    check(denied_player_control.get("error") == "role_forbidden",
+          "Player identity controlled an AI-hosted Session")
+    status_result = request(port, "POST", "/api/dm/actions", {
+        "session_id": session["session_id"], "participant_id": dm_id,
+        "action_type": "session_control", "command": "status",
+    })
+    check(status_result["result"]["session"]["status"] == "running",
+          "owning Human DM could not inspect an AI-hosted Session")
+    paused = request(port, "POST", "/api/dm/actions", {
+        "session_id": session["session_id"], "participant_id": dm_id,
+        "action_type": "session_control", "command": "pause",
+    })
+    check(paused["result"]["session"]["status"] == "paused",
+          "owning Human DM could not pause an AI-hosted Session")
+    resumed = request(port, "POST", "/api/dm/actions", {
+        "session_id": session["session_id"], "participant_id": dm_id,
+        "action_type": "session_control", "command": "start",
+    })
+    check(resumed["result"]["session"]["status"] == "running",
+          "owning Human DM could not restart an AI-hosted Session")
+    ended = request(port, "POST", "/api/dm/actions", {
+        "session_id": session["session_id"], "participant_id": dm_id,
+        "action_type": "session_control", "command": "end",
+    })
+    check(ended["result"]["session"]["status"] == "ended",
+          "owning Human DM could not end an AI-hosted Session")
+    lifecycle = ended["lifecycle"]
+    check(lifecycle["room"]["status"] == "ENDED" and
+          lifecycle["memberships"] and all(item["status"] == "ended" for item in lifecycle["memberships"]),
+          "Human DM end did not close Room memberships")
+    check(character["id"] not in ParticipantRegistry(root).get(player_id).controlled_character_ids,
+          "Human DM end did not release the player Character binding")
+    conclusion = TRPGApi(root).aftermath.generate_conclusion(session["session_id"], browser_ai["participant"]["participant_id"], {
+        "public_summary": "AI-hosted Session ended for Human DM review.",
+        "dm_hidden_summary": "Permanent updates remain pending.",
+        "character_updates": [{"character_id": character["id"], "tags_added": ["human_reviewed"]}],
+    })
+    proposal_id = conclusion["character_update_proposals"][0]["proposal_id"]
+    outsider_user = request(port, "POST", "/api/lobby/users", {"display_name": "Outside DM"})["user"]
+    outsider_dm = request(port, "POST", "/api/lobby/identity", {
+        "user_id": outsider_user["user_id"], "role": "dm",
+    })["participant"]["participant_id"]
+    outsider_denied = request(port, "POST", "/api/conclusion-approve-character-update", {
+        "session_id": session["session_id"], "participant_id": outsider_dm, "proposal_id": proposal_id,
+    }, expect_ok=False)
+    check(outsider_denied.get("error") == "session_forbidden",
+          "non-owner DM approved an ended AI-hosted Session proposal")
+    approved = request(port, "POST", "/api/conclusion-approve-character-update", {
+        "session_id": session["session_id"], "participant_id": dm_id, "proposal_id": proposal_id,
+    })
+    check(approved["proposal"]["status"] == "approved" and
+          "human_reviewed" in TRPGRepository(root).load_character(character["id"])["current"].get("tags", []),
+          "owning Human DM could not approve an ended AI-hosted Session proposal")
+    archived = request(port, "POST", "/api/conclusion-archive-case", {
+        "session_id": session["session_id"], "participant_id": dm_id,
+    })
+    check(archived["archived"] is True,
+          "owning Human DM could not archive the Case after AI-hosted conclusion review")
     pass_line("V21 Lobby user, identity, case, character, open-session, recovery, and ownership flow completed.")
 
 

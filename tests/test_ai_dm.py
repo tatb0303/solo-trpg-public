@@ -212,13 +212,97 @@ def main():
             raise AssertionError("Room start accepted AI active in another RUNNING Room")
         except ValueError as exc:
             check("already active" in str(exc),"Room start did not report running AI conflict")
-        api.runtime.end_session(session_id)
-        conclusion=api.aftermath.generate_conclusion(session_id,dm_id,{"public_summary":"done","dm_hidden_summary":"done"})
+        conclude_payload={"reason":"The archive mystery is resolved by the players' final choice.","draft":{
+            "public_summary":"The investigators resolve the sealed archive mystery.",
+            "dm_hidden_summary":"The remaining secret is retained for Human DM review.",
+            "character_updates":[{"character_id":character_id,"tags_added":["archive_resolved"],
+                "note":"Pending AI conclusion proposal"}]}}
+        valid_conclusion=decision("conclude_session",conclude_payload)["decision"]
+        check(not auto._conclusion_gate(valid_conclusion,{"event_type":"player_action"},{},None,session_id,{}),
+              "valid narrative conclusion was rejected")
+        check(auto._conclusion_gate(valid_conclusion,{"event_type":"session_opening"},{},None,session_id,{})["error_code"]=="conclusion_trigger_forbidden",
+              "Session opening allowed autonomous conclusion")
+        check(auto._conclusion_gate(valid_conclusion,{"event_type":"ai_dm_handoff"},{},None,session_id,{})["error_code"]=="conclusion_trigger_forbidden",
+              "AI handoff allowed autonomous conclusion")
+        check(auto._conclusion_gate(valid_conclusion,{"event_type":"player_action"},{"status":"pending"},None,session_id,{})["error_code"]=="conclusion_required_check_pending",
+              "pending required check allowed autonomous conclusion")
+        missing_reason=decision("conclude_session",{"draft":{"public_summary":"done"}})["decision"]
+        check(auto._conclusion_gate(missing_reason,{"event_type":"player_action"},{},None,session_id,{})["error_code"]=="conclusion_reason_required",
+              "conclusion without reason was accepted")
+        missing_summary=decision("conclude_session",{"reason":"resolved","draft":{}})["decision"]
+        check(auto._conclusion_gate(missing_summary,{"event_type":"player_action"},{},None,session_id,{})["error_code"]=="conclusion_public_summary_required",
+              "conclusion without public summary was accepted")
+        check(auto._conclusion_gate(valid_conclusion,{"event_type":"player_action"},{},None,session_id,
+              {"operation":"dm_player_action_request"})["error_code"]=="conclusion_tool_step_pending",
+              "unfinished request_player_action tool step allowed conclusion")
+        queued=api.runtime.enqueue_action(session_id,{"participant_id":player_id,"actor_type":"character",
+            "actor_id":character_id,"action_type":"wait","intent":"Wait for a reply.","visibility":"public"})
+        check(auto._conclusion_gate(valid_conclusion,{"event_type":"player_action"},{},None,session_id,{})["error_code"]=="conclusion_actions_pending",
+              "queued player action allowed conclusion")
+        api.runtime.reject_action(session_id,queued["queue_id"],"gate regression cleanup",replacement_id)
+        recovered=AutonomousDM(root,AIRuntime(root,SequenceProvider([
+            decision("conclude_session",{"draft":{"public_summary":"too early"}}),
+            decision("public_narration",{"text":"The story remains open; await the players."})
+        ]))).run(session_id,{"event_id":"rejected-conclusion-recovers","event_type":"player_action","payload":{}})
+        check(recovered["status"]=="completed" and recovered["gate_rejections"][0]["error"]["error_code"]=="conclusion_reason_required",
+              "AI could not recover from a rejected early conclusion")
+        api.autonomous_dm=AutonomousDM(root,AIRuntime(root,SequenceProvider([decision("conclude_session",conclude_payload)])))
+        concluded_action=api.submit_action({"session_id":session_id,"participant_id":player_id,
+            "actor_type":"character","actor_id":character_id,"action_type":"decide",
+            "intent":"Seal the archive and publish the final finding.","visibility":"public"})
+        check(concluded_action["ai_round"]["status"]=="completed","player action did not trigger AI conclusion")
+        conclusion=api.aftermath.show_conclusion(session_id,dm_id)
+        ended_state=api.runtime._get_state(session_id)
+        ended_room=next(item for item in api.rooms._data()["rooms"] if item.get("session_id")==session_id)
+        ended_members=[item for item in api.rooms._data()["memberships"] if item.get("room_id")==room_id]
+        check(ended_state["status"]=="ended" and ended_room["status"]=="ENDED" and
+              all(item["status"] in {"ended","replaced"} for item in ended_members),
+              "AI conclusion did not atomically close Session, Room, and memberships")
+        check(character_id not in api.participants.get(player_id).controlled_character_ids,
+              "AI conclusion did not release the Human Player Character binding")
+        pending_character=conclusion["character_update_proposals"][0]
+        check(pending_character["status"]=="pending_dm_approval" and
+              "archive_resolved" not in TRPGRepository(root).load_character(character_id)["current"].get("tags",[]),
+              "AI conclusion auto-approved a permanent Character update")
+        check(conclusion["case_archive_proposal"]["status"]=="pending_dm_approval" and
+              api.cases.load_case(case["case_id"]).get("status")!="archived",
+              "AI conclusion auto-archived its Case")
         proposal=next(item for item in conclusion["temporary_event_proposals"] if item["temporary_event_id"]==temporary["event"]["id"])
         api.enforce_ai_host_boundary("/api/conclusion-approve-temporary-event",{"session_id":session_id,"participant_id":dm_id})
         before=len(api.cases.load_case(case["case_id"])["events"])
         promoted=api.aftermath.approve_temporary_event(session_id,proposal["proposal_id"],dm_id)
         check(len(promoted["case"]["events"])==before+1 and promoted["proposal"]["status"]=="approved","Human DM did not promote temporary event")
+        api.autonomous_dm=AutonomousDM(root)
+        message_case=api.lobby_dm_create_case({"user_id":dm_user["user_id"],"participant_id":dm_id,
+            "title":"Message Conclusion Case","public_intro":"A final exchange."})["case"]
+        message_char=api.lobby_player_create_character({"user_id":player_user["user_id"],"participant_id":player_id,
+            "name":"Mira II","gender":"female","age":30,"identity":"investigator","appearance":"coat","stats":STATS})["character"]
+        message_room=api.room_create({"user_id":dm_user["user_id"],"participant_id":dm_id,
+            "title":"Message Hosted","description":"message trigger","case_id":message_case["case_id"],
+            "max_players":2,"public_recruiting":False,"host_mode":"ai"})["room"]
+        message_room_id=message_room["room_id"]
+        api.room_recruit(message_room_id,{"user_id":dm_user["user_id"],"participant_id":dm_id})
+        message_ai_dm=api.create_ai_participant({"user_id":dm_user["user_id"],"dm_participant_id":dm_id,
+            "room_id":message_room_id,"participant_type":"ai_dm","display_name":"Message AI DM",
+            "provider_profile_id":"mock","operation_id":"message-ai-dm"})["participant"]
+        target_char_id=TRPGRepository(root).create_character("Message Target",{"stats":STATS})
+        message_target=api.create_ai_participant({"user_id":dm_user["user_id"],"dm_participant_id":dm_id,
+            "room_id":message_room_id,"participant_type":"ai_player","display_name":"Message Target",
+            "provider_profile_id":"mock","character_id":target_char_id,"operation_id":"message-ai-player"})["participant"]
+        api.room_join(message_room_id,{"user_id":player_user["user_id"],"participant_id":player_id,
+            "character_id":message_char["id"]})
+        api.room_approve(message_room_id,{"user_id":dm_user["user_id"],"participant_id":dm_id,
+            "player_participant_id":player_id})
+        message_started=api.room_start(message_room_id,{"user_id":dm_user["user_id"],"participant_id":dm_id})
+        message_session_id=message_started["session"]["session_id"]
+        message_payload={"reason":"The players' final exchange irreversibly resolves the conflict.",
+            "draft":{"public_summary":"The final exchange closes the case.","dm_hidden_summary":"Human review remains pending."}}
+        api.autonomous_dm=AutonomousDM(root,AIRuntime(root,SequenceProvider([decision("conclude_session",message_payload)])))
+        concluded_message=api.submit_message({"session_id":message_session_id,"participant_id":player_id,
+            "to_participant_id":message_target["participant_id"],"message":"We accept the final outcome."})
+        check(concluded_message["ai_round"]["status"]=="completed" and
+              api.runtime._get_state(message_session_id)["status"]=="ended",
+              "player message did not trigger the same AI conclusion lifecycle")
     print("PASS: autonomous AI DM host, rules, tools, boundaries, diagnostics, and step budget")
 
 if __name__=="__main__": main()

@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path: sys.path.insert(0, str(ROOT))
 
 from TRPG_System.api.server import TRPGApi
-from TRPG_System.app.authorization import AIDelegationInvalid, AuthorizationService, CaseOwnerRequired, Principal, ResourceForbidden, SessionForbidden
+from TRPG_System.app.authorization import AIDelegationInvalid, AuthorizationService, CaseOwnerRequired, Principal, ResourceForbidden, RoleForbidden, SessionForbidden
 from TRPG_System.app.lobby import LobbyService
 from TRPG_System.app.storage import read_json, write_json
 
@@ -54,6 +54,16 @@ def main() -> None:
         rooms = api.rooms._data(); stored = api.rooms._room(rooms, room["room_id"]); stored["session_id"] = "session_authz"; api.rooms._save(rooms)
         authz.require_session_member(pp, "session_authz"); authz.require_session_dm(pa, "session_authz")
         denied(lambda: authz.require_session_dm(pb, "session_authz"), SessionForbidden)
+        runtime = read_json(root / "sessions" / "runtime_sessions.json", {"sessions": []})
+        stored_session = next(item for item in runtime["sessions"] if item["session_id"] == "session_authz")
+        stored_session["dm_mode"] = "ai"
+        stored_session["participants"].append(pb.participant_id)
+        write_json(root / "sessions" / "runtime_sessions.json", runtime)
+        denied(lambda: authz.require_session_dm(pa, "session_authz", allow_ai_mode_inspect=False), SessionForbidden)
+        check(authz.require_session_dm(pa, "session_authz", allow_ai_mode_inspect=True)["dm_mode"] == "ai",
+              "owning Human DM could not use the explicit AI-host inspection/control exception")
+        denied(lambda: authz.require_session_dm(pb, "session_authz", allow_ai_mode_inspect=True), SessionForbidden)
+        denied(lambda: authz.require_session_dm(pp, "session_authz", allow_ai_mode_inspect=True), RoleForbidden)
         ai_a = api.participants.create("ai_player", "AI A", controlled_character_ids=[], metadata={"created_by_dm":pa.participant_id, "active":True})
         ai_id = str(ai_a.get("participant_id", ""))
         check(authz.require_ai_owner(pa, ai_id)["participant_id"] == ai_id, "AI owner rejected")

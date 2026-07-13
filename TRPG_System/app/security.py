@@ -87,6 +87,15 @@ class InMemorySecurityState:
             recent.append(now)
             self._buckets[key] = recent
 
+    def refund(self, key: str) -> None:
+        """Remove one reserved bucket entry after an operation fails safely."""
+        with self._lock:
+            recent = self._buckets.get(key, [])
+            if recent:
+                recent.pop()
+            if not recent:
+                self._buckets.pop(key, None)
+
     def require_login_allowed(self, username_key: str, client_ip: str) -> None:
         now = float(self.clock())
         with self._lock:

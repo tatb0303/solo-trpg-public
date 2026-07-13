@@ -19,6 +19,7 @@ from .repository import TRPGRepository
 from .roll_check import RollCheckService
 from .rule_snapshots import RuleSnapshotStore
 from .session_runtime import ENDED, PAUSED, RUNNING, SessionRuntime
+from .session_room import SessionRoomService
 from .storage import now_text, read_json, read_jsonl, write_json
 
 MAX_STEPS = 3
@@ -40,6 +41,7 @@ class AutonomousDM:
         self.ai = ai_runtime or AIRuntime(root); self.dm = DMRuntime(root); self.rolls = RollCheckService(root)
         self.events = EventEngine(root)
         self.cases = CaseManager(root)
+        self.rooms = SessionRoomService(root)
         self.repo = TRPGRepository(root); self.aftermath = AftermathManager(root); self.rules = RuleSnapshotStore(root)
         self.path = root / "ai" / "dm_autonomy.json"
 
@@ -95,6 +97,10 @@ class AutonomousDM:
             rejection = self._check_gate(decision, required_check, existing_check)
             if not rejection:
                 rejection = self._event_visibility_gate(decision, tool_result)
+            if not rejection:
+                rejection = self._conclusion_gate(
+                    decision, source, required_check, existing_check, session_id, tool_result,
+                )
             if rejection:
                 gate = {"step": step_number, "decision": decision, "error": rejection, "time": now_text()}
                 row["steps"].append(gate); row["gate_rejections"].append(gate)
@@ -279,15 +285,11 @@ class AutonomousDM:
 
     def _conclude(self, session_id: str, ai_dm_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         draft = dict(payload.get("draft", payload)); conclusion = self.aftermath.generate_conclusion(session_id, ai_dm_id, draft)
-        approvals = []
-        for key, method in (("character_update_proposals", self.aftermath.approve_character_update),
-                            ("npc_update_proposals", self.aftermath.approve_npc_update),
-                            ("world_update_proposals", self.aftermath.approve_world_update)):
-            for proposal in conclusion.get(key, []):
-                approvals.append(method(session_id, str(proposal.get("proposal_id", "")), ai_dm_id))
-        archive = self.aftermath.archive_case(session_id, ai_dm_id)
         ended = self.runtime.end_session(session_id)
-        return {"operation": "conclude_session", "conclusion": conclusion, "approvals": approvals, "archive": archive, "session": ended}
+        lifecycle = self.rooms.finish_session(session_id)
+        return {"operation": "conclude_session", "reason": str(payload.get("reason", "")).strip(),
+            "conclusion": conclusion, "approvals": [], "archive": {}, "session": ended,
+            "lifecycle": lifecycle, "requires_human_review": True}
 
     def _apply_world_change(self, session_id: str, ai_dm_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         entry_id = str(payload.get("entry_id", "")); title = str(payload.get("title", "")).strip(); content = str(payload.get("content", "")).strip()
@@ -333,13 +335,58 @@ class AutonomousDM:
                 "Trigger only status=defined events and resolve only status=active events; never repeat resolved events.",
                 "For a player-visible trigger_event, choose one or more IDs from eligible_viewers and return them in payload.viewers.",
                 "Never disclose dm_hidden events. Disclose player events only to their viewers through targeted feedback."],
+            "conclusion_rules": [
+                "Use conclude_session only when the central conflict is resolved, player choices create a natural ending, or the narrative has irreversibly reached its conclusion.",
+                "Never conclude because of inactivity, elapsed turns, session opening, or AI DM handoff.",
+                "Never conclude while a required check or queued player action remains unresolved.",
+                "conclude_session payload requires a specific non-empty reason and draft.public_summary. Permanent character, NPC, world, and case changes remain pending Human DM review."],
             "outcome_information_policy": OUTCOME_INFORMATION_POLICY,
             "examples": [
                 {"response_type":"dm_decision","decision":{"type":"perform_check",
                     "payload":{"actor_id":"0001","stat":"OBS","situational_modifier":0,"purpose":"Observe the visitor"},"next":"continue"}},
                 {"response_type":"dm_decision","decision":{"type":"public_narration",
                     "payload":{"text":"Based on the completed check, describe only what the investigator can discern.",
-                        "outcome":"success","information_effect":"truth"},"next":"wait_for_players"}}]}
+                        "outcome":"success","information_effect":"truth"},"next":"wait_for_players"}},
+                {"response_type":"dm_decision","decision":{"type":"conclude_session",
+                    "payload":{"reason":"The central conflict is resolved and the players have chosen the final outcome.",
+                        "draft":{"public_summary":"The investigation reaches its final resolution.",
+                            "dm_hidden_summary":"Unresolved secrets remain available for Human DM review."}},
+                    "next":"wait_for_players"}}]}
+
+    def _conclusion_gate(self, decision: dict[str, Any], source: dict[str, Any], required: dict[str, Any],
+                         check_result: dict[str, Any] | None, session_id: str,
+                         previous_tool_result: dict[str, Any] | None = None) -> dict[str, Any]:
+        if decision.get("type") != "conclude_session":
+            return {}
+        if source.get("event_type") in {"session_opening", "ai_dm_handoff"}:
+            return {"error_code": "conclusion_trigger_forbidden",
+                "message": "AI DM cannot conclude during Session opening or host handoff."}
+        if required and not check_result:
+            return {"error_code": "conclusion_required_check_pending",
+                "message": "AI DM cannot conclude while a required check is pending."}
+        state = self.runtime._get_state(session_id)
+        pending = [item for item in state.get("action_queue", [])
+            if item.get("status") in {"queued", "awaiting_dm_review"}]
+        if pending:
+            return {"error_code": "conclusion_actions_pending",
+                "message": "AI DM cannot conclude while player actions are pending.",
+                "queue_ids": [str(item.get("queue_id", "")) for item in pending]}
+        previous_tool_result = dict(previous_tool_result or {})
+        previous_status = str(previous_tool_result.get("status", ""))
+        previous_operation = str(previous_tool_result.get("operation", ""))
+        if (previous_status in {"pending", "queued", "awaiting_dm_review", "resolving"}
+                or previous_operation == "dm_player_action_request"):
+            return {"error_code": "conclusion_tool_step_pending",
+                "message": "AI DM cannot conclude while a prior tool step still requires completion.",
+                "operation": previous_operation, "status": previous_status}
+        payload = dict(decision.get("payload", {})); draft = dict(payload.get("draft", {}))
+        if not str(payload.get("reason", "")).strip():
+            return {"error_code": "conclusion_reason_required",
+                "message": "conclude_session requires a specific narrative reason."}
+        if not str(draft.get("public_summary", "")).strip():
+            return {"error_code": "conclusion_public_summary_required",
+                "message": "conclude_session requires draft.public_summary."}
+        return {}
 
     def _required_check(self, source: dict[str, Any]) -> dict[str, Any]:
         if source.get("event_type") != "player_action":

@@ -192,10 +192,14 @@ class TRPGApi:
         try: participant = self.participants.get(participant_id); state = self.runtime._get_state(session_id)
         except ValueError: return
         if participant.participant_type != "human_dm" or state.get("dm_mode") != "ai": return
-        if path == "/api/conclusion-approve-temporary-event" and state.get("status") == "ended": return
-        if path == "/api/session/control" and str(payload.get("command", "")) in {"start", "pause", "end", "status"}: return
+        aftermath_review_paths = {
+            "/api/conclusion-approve-character-update", "/api/conclusion-approve-npc-update",
+            "/api/conclusion-approve-world-update", "/api/conclusion-approve-temporary-event",
+            "/api/conclusion-archive-case",
+        }
+        if path in aftermath_review_paths and state.get("status") == "ended": return
         if path == "/api/dm/actions" and str(payload.get("action_type", "")) == "session_control" and str(payload.get("command", "")) in {"start", "pause", "end", "status"}: return
-        restricted = ("/api/dm/", "/api/feedback", "/api/rolls/", "/api/checks/", "/api/luck/", "/api/conclusion")
+        restricted = ("/api/session/control", "/api/dm/", "/api/feedback", "/api/rolls/", "/api/checks/", "/api/luck/", "/api/conclusion")
         if path.startswith(restricted):
             raise PermissionError("AI DM is the sole host; human DM may only pause, resume, end, or inspect the Session")
 
@@ -476,7 +480,7 @@ class TRPGApi:
         return {"schema_version": "rpg_api_ai_binding_v20", "participant": participant}
 
     def create_ai_participant(self, payload: dict[str, Any]) -> dict[str, Any]:
-        user_id = str(payload.get("user_id", "")); dm_id = str(payload.get("dm_participant_id", "")); room_id = str(payload.get("room_id", ""))
+        user_id = str(payload.get("user_id", "")); dm_id = str(payload.get("participant_id", payload.get("dm_participant_id", ""))); room_id = str(payload.get("room_id", ""))
         operation_id = str(payload.get("operation_id", "")).strip() or secrets.token_hex(16)
         self.lobby.validate_entry(user_id, dm_id, "dm", "")
         mode = str(payload.get("mode", "create") or "create")
@@ -1991,7 +1995,7 @@ class TRPGRequestHandler(BaseHTTPRequestHandler):
         elif parsed.path.startswith("/api/rooms/") and parsed.path.endswith("/requests"):
             parts = _path_parts(parsed.path); self._json(self.api.room_requests(parts[2], context["user"]["user_id"], _query(query, "participant_id")))
         elif parsed.path == "/api/ai/providers": self._require_dm_context(context); self._json(self.api.ai_providers(str(context["user"]["user_id"])))
-        elif parsed.path == "/api/ai/participants/available": self._json(self.api.ai_available_participants(context["user"]["user_id"], _query(query, "dm_participant_id"), _query(query, "room_id")))
+        elif parsed.path == "/api/ai/participants/available": self._json(self.api.ai_available_participants(context["user"]["user_id"], _query(query, "participant_id"), _query(query, "room_id")))
         elif parsed.path == "/api/ai/presets": self._json(self.api.ai_presets())
         elif parsed.path == "/api/ai/connections": self._json(self.api.owned_ai_connections(str(context["user"]["user_id"])))
         elif parsed.path == "/api/ai/players": self._json(self.api.owned_ai_players(str(context["user"]["user_id"])))
@@ -2031,8 +2035,15 @@ class TRPGRequestHandler(BaseHTTPRequestHandler):
             payload = self._read_json(parsed.path)
             if parsed.path in {"/api/auth/register", "/api/auth/login", "/api/auth/legacy-claim"}:
                 if parsed.path == "/api/auth/register":
-                    self.security_state.check(f"register:{self._client_ip()}", self._limit("register_per_hour"), 3600)
-                    user = self.api.auth.register(str(payload.get("username", "")), str(payload.get("display_name", "")), str(payload.get("password", "")))
+                    client_ip = self._client_ip()
+                    self.security_state.check(f"register-attempt:{client_ip}", self._limit("register_attempts_per_hour"), 3600)
+                    registration_key = f"register:{client_ip}"
+                    self.security_state.check(registration_key, self._limit("register_per_hour"), 3600)
+                    try:
+                        user = self.api.auth.register(str(payload.get("username", "")), str(payload.get("display_name", "")), str(payload.get("password", "")))
+                    except Exception:
+                        self.security_state.refund(registration_key)
+                        raise
                     authenticated, token, csrf = self.api.auth.login(str(user.get("username", "")), str(payload.get("password", "")))
                     self.security_state.record_login_success(self._login_key(str(user.get("username", ""))))
                     self._auth_response(authenticated, token, csrf, status=201)
@@ -2472,12 +2483,27 @@ class TRPGRequestHandler(BaseHTTPRequestHandler):
     def _authorize_write(self, path: str, payload: dict[str, Any], principal: Principal) -> None:
         """Central deny-first checks before any business mutation runs."""
         session_id = str(payload.get("session_id", ""))
-        dm_only = ("/api/dm/", "/api/feedback", "/api/rolls/", "/api/luck/", "/api/conclusion",
+        dm_only = ("/api/session/control", "/api/dm/", "/api/feedback", "/api/rolls/", "/api/luck/", "/api/conclusion",
                    "/api/events/", "/api/cases/", "/api/experiences/approve", "/api/actions/review",
                    "/api/checks/perform", "/api/characters/convert-npc")
         if path.startswith(dm_only):
             self.api.authorization.require_dm(principal)
-            if session_id: self.api.authorization.require_session_dm(principal, session_id, allow_ai_mode_inspect=False)
+            session_control = (path == "/api/dm/actions"
+                and str(payload.get("action_type", "")) == "session_control"
+                and str(payload.get("command", "")) in {"start", "pause", "end", "status"})
+            aftermath_review_paths = {
+                "/api/conclusion-approve-character-update", "/api/conclusion-approve-npc-update",
+                "/api/conclusion-approve-world-update", "/api/conclusion-approve-temporary-event",
+                "/api/conclusion-archive-case",
+            }
+            ended_aftermath_review = False
+            if session_id and path in aftermath_review_paths:
+                ended_aftermath_review = self.api.authorization.session_state(session_id).get("status") == "ended"
+            if session_id:
+                self.api.authorization.require_session_dm(
+                    principal, session_id,
+                    allow_ai_mode_inspect=session_control or ended_aftermath_review,
+                )
         if path == "/api/actions":
             self.api.authorization.require_session_member(principal, session_id)
             self.api.authorization.require_character_control(principal, str(payload.get("actor_id", "")))

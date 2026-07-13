@@ -11,7 +11,8 @@
     "account_per_minute": 240,
     "writes_per_minute": 60,
     "uploads_per_10_minutes": 5,
-    "register_per_hour": 5,
+    "register_per_hour": 20,
+    "register_attempts_per_hour": 30,
     "legacy_claim_per_hour": 5,
     "json_body_bytes": 2097152,
     "upload_body_bytes": 14680064
